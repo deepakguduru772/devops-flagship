@@ -40,4 +40,4 @@ def test_empty_title_is_rejected(client):
 
 
 def test_long_title_is_rejected(client):
-    assert client.post("/tasks", json={"title": "a" * 101}).status_code == 201
+    assert client.post("/tasks", json={"title": "a" * 101}).status_code == 422
