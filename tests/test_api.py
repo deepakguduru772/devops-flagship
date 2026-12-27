@@ -37,3 +37,7 @@ def test_complete_missing_task_returns_404(client):
 
 def test_empty_title_is_rejected(client):
     assert client.post("/tasks", json={"title": ""}).status_code == 422
+
+
+def test_long_title_is_rejected(client):
+    assert client.post("/tasks", json={"title": "a" * 101}).status_code == 201
