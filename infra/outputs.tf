@@ -1,5 +1,5 @@
 output "instance_id" {
-  description = "Use with: aws ssm start-session --target <instance_id>"
+  description = "Use with: aws ssm start-session --region <region> --target <instance_id>"
   value       = aws_instance.app.id
 }
 
