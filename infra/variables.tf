@@ -26,3 +26,16 @@ variable "allowed_cidr" {
     error_message = "allowed_cidr must be an IPv4 CIDR range, for example 203.0.113.10/32."
   }
 }
+
+# GitHub gives newer repositories sign-in names that include numeric IDs:
+# OWNER@OWNER_ID/REPO@REPO_ID. A deleted and re-created name cannot reuse them.
+variable "github_repository" {
+  description = "Repository allowed to deploy, as it appears in GitHub's OIDC subject."
+  type        = string
+  default     = "deepakguduru772@215877687/devops-flagship@1514132785"
+
+  validation {
+    condition     = can(regex("^[^/@*]+@[0-9]+/[^/@*]+@[0-9]+$", var.github_repository))
+    error_message = "github_repository must look like OWNER@OWNER_ID/REPO@REPO_ID."
+  }
+}

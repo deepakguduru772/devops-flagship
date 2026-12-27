@@ -6,7 +6,7 @@ A small API used to practise the full delivery path: test, package, deploy and m
 
 - [x] Stage 1: API, tests and Dockerfile
 - [x] Stage 2: CI with GitHub Actions
-- [ ] Stage 3: AWS infrastructure with Terraform
+- [x] Stage 3: AWS infrastructure with Terraform
 - [ ] Stage 4: Automatic deployment to EC2
 - [ ] Stage 5: Monitoring with Prometheus and Grafana
 
@@ -37,11 +37,11 @@ docker run --rm -p 8000:8000 task-api
 3. **Scan:** Trivy fails the run on high or critical vulnerabilities that have a fix available.
 4. **Check Terraform:** `terraform fmt` and `terraform validate`, with no access to AWS. Runs alongside the tests.
 
-The image is not published yet. That comes with deployment in stage 4.
+On `main`, a passing image can then be deployed. See [Automatic deployment](#automatic-deployment).
 
 ## AWS infrastructure
 
-The Terraform code in [`infra/`](infra) describes a VPC with one public subnet, a security group, an IAM role and one small EC2 instance. It has been validated but not created in AWS yet.
+The Terraform code in [`infra/`](infra) describes a VPC with one public subnet, a security group, an IAM role and one small EC2 instance. It has been created in AWS, tested and destroyed again to save cost.
 
 ```mermaid
 flowchart LR
@@ -60,7 +60,7 @@ Choices made:
 - **No SSH:** admin access uses SSM Session Manager, so port 22 stays closed and there is no key to leak.
 - **No NAT gateway or load balancer:** both cost extra, and one instance does not need them. The trade-off is no redundancy.
 - **Restricted access:** the API has no login, so `allowed_cidr` must be set to the range that may reach it.
-- **Local state for now:** it moves to S3 before the pipeline runs Terraform.
+- **Local state:** Terraform is only run from one laptop. If the pipeline ever runs it, the state has to move to S3 first.
 
 Check the code without touching AWS:
 
@@ -70,6 +70,34 @@ terraform init -backend=false
 terraform fmt -check
 terraform validate
 ```
+
+## Automatic deployment
+
+The code is written and tested locally, but has not deployed to AWS yet.
+
+```mermaid
+flowchart LR
+  merge[Merge to main] --> ci[Test, build and scan]
+  ci --> oidc[Sign in to AWS with OIDC]
+  oidc --> ecr[Push image to ECR]
+  ecr --> ssm[Run deploy script through SSM]
+  ssm --> health{Is /health showing the new commit?}
+  health -->|Yes| done[Done]
+  health -->|No| back[Go back to the previous version]
+```
+
+- **No stored AWS keys:** GitHub gets short-lived credentials, and only for the `main` branch of this repository.
+- **The scanned image is the deployed image:** it is passed between jobs, not built again.
+- **Waits for the server:** in testing, first boot took almost 4 minutes to install Docker.
+- **Rolls back:** if the new version is unhealthy, the previous one is started again and the pipeline fails.
+- **Trade-off:** the API is briefly unavailable while the container is replaced, because there is only one server.
+
+To turn it on, run `terraform apply` in `infra/`, then add these in the repository's **Settings > Secrets and variables > Actions**:
+
+| Type | Name | Value |
+|---|---|---|
+| Secret | `AWS_ROLE_ARN` | The `github_role_arn` output from Terraform |
+| Variable | `DEPLOY_ENABLED` | `true`, or `false` when the AWS resources are destroyed |
 
 ## Endpoints
 
