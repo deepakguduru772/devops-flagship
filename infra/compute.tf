@@ -15,6 +15,21 @@ resource "aws_instance" "app" {
   user_data = <<-EOT
     #!/bin/bash
     set -euo pipefail
+
+    # A new IAM role can take a while to reach the server. If the SSM agent starts first,
+    # it waits a long time before trying again, so restart it once the role is ready.
+    metadata=http://169.254.169.254/latest
+    for _ in $(seq 1 30); do
+      token=$(curl -sf --max-time 5 -X PUT "$metadata/api/token" \
+        -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)
+      if curl -sf --max-time 5 -o /dev/null -H "X-aws-ec2-metadata-token: $token" \
+        "$metadata/meta-data/iam/security-credentials/${aws_iam_role.app.name}"; then
+        break
+      fi
+      sleep 5
+    done
+    systemctl restart amazon-ssm-agent
+
     dnf install -y docker
     systemctl enable --now docker
   EOT
