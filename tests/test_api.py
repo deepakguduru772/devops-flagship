@@ -1,0 +1,39 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+@pytest.fixture
+def client():
+    # A new app per test, so tests never share data.
+    return TestClient(create_app())
+
+
+def test_health_reports_version(client, monkeypatch):
+    monkeypatch.setenv("APP_VERSION", "abc123")
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "version": "abc123"}
+
+
+def test_create_then_list_task(client):
+    created = client.post("/tasks", json={"title": "Learn Docker"})
+    assert created.status_code == 201
+    assert created.json() == {"id": 1, "title": "Learn Docker", "done": False}
+    assert client.get("/tasks").json() == [created.json()]
+
+
+def test_complete_task(client):
+    task_id = client.post("/tasks", json={"title": "Write tests"}).json()["id"]
+    response = client.post(f"/tasks/{task_id}/complete")
+    assert response.status_code == 200
+    assert client.get("/tasks").json()[0]["done"] is True
+
+
+def test_complete_missing_task_returns_404(client):
+    assert client.post("/tasks/999/complete").status_code == 404
+
+
+def test_empty_title_is_rejected(client):
+    assert client.post("/tasks", json={"title": ""}).status_code == 422
