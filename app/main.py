@@ -6,6 +6,8 @@ from itertools import count
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app.metrics import add_metrics
+
 
 class TaskIn(BaseModel):
     title: str = Field(min_length=1, max_length=100)
@@ -18,6 +20,7 @@ class Task(TaskIn):
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Task API")
+    add_metrics(app)
 
     # In-memory storage: tasks are lost when the app restarts.
     tasks: dict[int, Task] = {}

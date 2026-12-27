@@ -15,10 +15,12 @@ if [ "$(wc -w <<<"$instance")" -ne 1 ]; then
   exit 1
 fi
 
-# base64 carries the script across without any quoting problems.
-script=$(base64 --wrap=0 "$(dirname "$0")/on-server.sh")
-file=/var/tmp/on-server.sh
-command="echo $script | base64 --decode > $file && bash $file $image $version $AWS_REGION"
+# Packs the scripts and monitoring settings into one command. base64 avoids quoting problems.
+files=$(tar --create --gzip --directory "$(dirname "$0")" on-server.sh monitoring.sh monitoring |
+  base64 --wrap=0)
+dir=/opt/deploy
+command="mkdir -p $dir && echo $files | base64 --decode | tar --extract --gzip --directory $dir"
+command="$command && bash $dir/on-server.sh $image $version $AWS_REGION"
 
 id=$(aws ssm send-command \
   --instance-ids "$instance" \

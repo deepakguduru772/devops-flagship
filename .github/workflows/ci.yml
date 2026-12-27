@@ -99,7 +99,8 @@ jobs:
         env:
           IMAGE: task-api:${{ github.sha }}
         run: |
-          docker run -d --name task-api -p 8000:8000 "$IMAGE"
+          docker network create app
+          docker run -d --name task-api --network app -p 8000:8000 "$IMAGE"
           if ! curl --fail --silent --show-error --retry 15 --retry-delay 1 \
             --retry-all-errors http://127.0.0.1:8000/health --output health.json; then
             docker logs task-api
@@ -107,6 +108,23 @@ jobs:
           fi
           cat health.json
           grep --quiet "$GITHUB_SHA" health.json
+
+      - name: Check alert rules
+        run: |
+          image=$(sed -n 's/^prometheus=//p' deploy/monitoring.sh)
+          promtool() {
+            docker run --rm --entrypoint promtool --workdir /etc/prometheus \
+              --volume "$PWD/deploy/monitoring:/etc/prometheus:ro" "$image" "$@"
+          }
+          promtool check config prometheus.yml
+          promtool test rules alerts_test.yml
+
+      # Uses the same script as the server, so problems show up before a deployment.
+      - name: Check that monitoring starts
+        run: |
+          bash deploy/monitoring.sh
+          curl --fail --silent --show-error --output /dev/null \
+            http://127.0.0.1:3000/api/dashboards/uid/task-api
 
       # Fails on serious vulnerabilities that already have a fix available.
       - name: Scan image with Trivy

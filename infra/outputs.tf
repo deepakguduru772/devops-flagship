@@ -8,6 +8,11 @@ output "app_url" {
   value       = "http://${aws_instance.app.public_ip}"
 }
 
+output "grafana_url" {
+  description = "Where the monitoring dashboard is served after a deployment."
+  value       = "http://${aws_instance.app.public_ip}:3000"
+}
+
 output "github_role_arn" {
   description = "Save as the AWS_ROLE_ARN secret in the GitHub repository."
   value       = aws_iam_role.github_deploy.arn

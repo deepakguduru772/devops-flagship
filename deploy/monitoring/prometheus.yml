@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Containers on the same Docker network find each other by name.
+  - job_name: task-api
+    static_configs:
+      - targets: ["task-api:8000"]
