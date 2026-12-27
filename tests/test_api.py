@@ -41,3 +41,27 @@ def test_empty_title_is_rejected(client):
 
 def test_long_title_is_rejected(client):
     assert client.post("/tasks", json={"title": "a" * 101}).status_code == 422
+
+
+def test_metrics_count_requests_by_route(client):
+    task_id = client.post("/tasks", json={"title": "Watch metrics"}).json()["id"]
+    client.post(f"/tasks/{task_id}/complete")
+    client.get("/does-not-exist")
+
+    metrics = client.get("/metrics").text
+    route = 'method="POST",path="/tasks/{task_id}/complete"'
+    assert f'http_requests_total{{{route},status="200"}} 1.0' in metrics
+    assert f"http_request_duration_seconds_count{{{route}}} 1.0" in metrics
+    assert 'path="unmatched",status="404"' in metrics
+
+
+def test_metrics_count_crashes_as_500():
+    app = create_app()
+
+    @app.get("/crash")
+    async def crash():
+        raise RuntimeError("broken on purpose")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.get("/crash").status_code == 500
+    assert 'path="/crash",status="500"} 1.0' in client.get("/metrics").text

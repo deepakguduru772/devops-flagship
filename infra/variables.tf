@@ -13,12 +13,12 @@ variable "project" {
 variable "instance_type" {
   description = "EC2 instance size."
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small" # 2 GB of memory: the API, Prometheus and Grafana need more than 1 GB.
 }
 
-# No default on purpose: the API has no login, so choose who can reach it.
+# No default on purpose: the API and Grafana have no login, so choose who can reach it.
 variable "allowed_cidr" {
-  description = "IPv4 range allowed to reach the API, for example 203.0.113.10/32."
+  description = "IPv4 range allowed to reach the API and Grafana, for example 203.0.113.10/32."
   type        = string
 
   validation {

@@ -1,0 +1,29 @@
+# Checks the alert without a server: promtool test rules alerts_test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  # The API answers for 1 minute, then stops answering.
+  - interval: 15s
+    input_series:
+      - series: up{job="task-api",instance="task-api:8000"}
+        values: "1x4 0x20"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ApiDown
+        exp_alerts: []
+      # Down for only 30 seconds: too early to alert.
+      - eval_time: 1m45s
+        alertname: ApiDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ApiDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: task-api
+              instance: task-api:8000
+            exp_annotations:
+              summary: The API has not answered Prometheus for 1 minute

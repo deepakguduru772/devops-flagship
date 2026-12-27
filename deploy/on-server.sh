@@ -14,7 +14,8 @@ export HOME=/root
 
 start() {
   docker rm --force "$name" >/dev/null 2>&1 || true
-  docker run --detach --name "$name" --restart unless-stopped --publish 80:8000 "$1" >/dev/null
+  docker run --detach --name "$name" --restart unless-stopped \
+    --network app --publish 80:8000 "$1" >/dev/null
 }
 
 healthy() {
@@ -33,6 +34,9 @@ cloud-init status --wait >/dev/null
 
 previous=$(docker inspect --format '{{.Config.Image}}' "$name" 2>/dev/null || true)
 
+# Lets the API, Prometheus and Grafana reach each other by name.
+docker network inspect app >/dev/null 2>&1 || docker network create app >/dev/null
+
 # Free disk space. The image in use is kept.
 docker image prune --all --force >/dev/null
 
@@ -44,6 +48,7 @@ docker pull --quiet "$image" >/dev/null
 echo "Starting version $version"
 if start "$image" && healthy "$version"; then
   echo "Version $version is healthy"
+  bash "$(dirname "$0")/monitoring.sh"
   exit 0
 fi
 
