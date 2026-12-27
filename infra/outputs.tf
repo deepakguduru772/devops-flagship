@@ -4,6 +4,11 @@ output "instance_id" {
 }
 
 output "app_url" {
-  description = "Where the API will be served once stage 4 deploys it."
+  description = "Where the API is served after a deployment."
   value       = "http://${aws_instance.app.public_ip}"
+}
+
+output "github_role_arn" {
+  description = "Save as the AWS_ROLE_ARN secret in the GitHub repository."
+  value       = aws_iam_role.github_deploy.arn
 }
