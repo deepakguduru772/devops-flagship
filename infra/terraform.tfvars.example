@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars, which Git ignores, and use your own public IP address.
+allowed_cidr = "203.0.113.10/32"
