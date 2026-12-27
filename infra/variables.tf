@@ -1,7 +1,7 @@
 variable "region" {
   description = "AWS region to deploy into."
   type        = string
-  default     = "us-west-1"
+  default     = "ap-south-1"
 }
 
 variable "project" {
