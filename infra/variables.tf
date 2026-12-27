@@ -1,0 +1,28 @@
+variable "region" {
+  description = "AWS region to deploy into."
+  type        = string
+  default     = "us-west-1"
+}
+
+variable "project" {
+  description = "Name used for resources and tags."
+  type        = string
+  default     = "devops-flagship"
+}
+
+variable "instance_type" {
+  description = "EC2 instance size."
+  type        = string
+  default     = "t3.micro"
+}
+
+# No default on purpose: the API has no login, so choose who can reach it.
+variable "allowed_cidr" {
+  description = "IPv4 range allowed to reach the API, for example 203.0.113.10/32."
+  type        = string
+
+  validation {
+    condition     = can(cidrnetmask(var.allowed_cidr))
+    error_message = "allowed_cidr must be an IPv4 CIDR range, for example 203.0.113.10/32."
+  }
+}
