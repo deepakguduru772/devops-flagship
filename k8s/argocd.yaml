@@ -1,0 +1,32 @@
+# Tells Argo CD to keep the cluster the same as k8s/chart on the main branch.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: task-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/deepakguduru772/devops-flagship.git
+    targetRevision: main
+    path: k8s/chart
+    helm:
+      parameters:
+        - name: image.repository
+          value: ghcr.io/deepakguduru772/devops-flagship
+        # The pipeline names each image after its commit, so a merge brings its own image.
+        - name: image.tag
+          value: $ARGOCD_APP_REVISION
+          forceString: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: task-api
+  syncPolicy:
+    automated:
+      prune: true # Delete what was removed from Git.
+      selfHeal: true # Undo changes made by hand.
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
