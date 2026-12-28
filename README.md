@@ -11,6 +11,8 @@ A small API used to practise the full delivery path: test, package, deploy and m
 - [x] Stage 3: AWS infrastructure with Terraform
 - [x] Stage 4: Automatic deployment to EC2
 - [x] Stage 5: Monitoring with Prometheus and Grafana
+- [x] Stage 6: Kubernetes with Helm
+- [ ] Stage 7: GitOps with Argo CD
 
 ## Run locally (Windows PowerShell)
 
@@ -38,8 +40,9 @@ docker run --rm -p 8000:8000 task-api
 2. **Build:** builds the Docker image, starts it and checks `/health`. Then it tests the alert and starts Prometheus and Grafana next to it.
 3. **Scan:** Trivy fails the run on high or critical vulnerabilities that have a fix available.
 4. **Check Terraform:** `terraform fmt` and `terraform validate`, with no access to AWS. Runs alongside the tests.
+5. **Test on Kubernetes:** creates a temporary cluster, installs the API and tests it there. See [Kubernetes](#kubernetes).
 
-On `main`, a passing image can then be deployed. See [Automatic deployment](#automatic-deployment).
+On `main`, the tested image is published to GitHub's registry. It can also be deployed to AWS. See [Automatic deployment](#automatic-deployment).
 
 ## AWS infrastructure
 
@@ -137,7 +140,7 @@ To test the monitoring, the API container was stopped on purpose on the AWS serv
 
 **What it showed:**
 
-- **Tasks were lost.** All 72 test tasks disappeared, because they are only kept in memory. A database would fix this.
+- **Tasks were lost.** All 72 test tasks disappeared, because on this server they are only kept in memory. The [Kubernetes version](#kubernetes) keeps them in Redis.
 - **The error rate missed the outage.** It stayed at 0%, because the API cannot count requests that never reach it. The separate `up` check caught it.
 - **Docker did not restart the API.** `--restart unless-stopped` leaves a container off when it was stopped by hand.
 - **Nobody would have been told.** The alert is only visible on the dashboard. Email or chat notifications are the next improvement.
@@ -148,11 +151,68 @@ To test the monitoring, the API container was stopped on purpose on the AWS serv
 
 On one new server, SSM never connected, so a deployment could not have reached it. The boot log showed that the SSM agent had started before the server's IAM role was available, and a reboot fixed it. The first-boot script now waits for the role and then restarts the agent. This fix has been tested with a simulated server, but not on AWS yet.
 
+## Kubernetes
+
+The Helm chart in [`k8s/chart`](k8s/chart) runs several copies of the API, which share their tasks through Redis.
+
+```mermaid
+flowchart LR
+  git[main branch on GitHub] -->|Argo CD keeps them the same| cluster
+  subgraph cluster[Kubernetes cluster]
+    service[Service] --> api1[API copy 1]
+    service --> api2[API copy 2]
+    scaler[Autoscaler] -. 2 to 5 copies .-> service
+    api1 --> redis[(Redis with a disk)]
+    api2 --> redis
+    job[Nightly cleanup job] --> redis
+  end
+  user[User] --> service
+```
+
+[`k8s/test.sh`](k8s/test.sh) checks each feature on a real cluster, for every pull request. Results from the first run:
+
+| Feature | Result |
+|---|---|
+| Load balancing | 2 copies shared 40 requests |
+| Batch job | Deleted the completed task and kept the open one |
+| Network rules | Other containers could not reach Redis |
+| Self-healing | A deleted copy was replaced, and 0 of 565 requests failed |
+| Rolling update | A new version went live, and 0 of 847 requests failed |
+| Rollback | A broken version never went live and was rolled back |
+| Storage | Tasks survived a Redis restart |
+| Autoscaling | Went from 2 to 4 copies under load |
+
+Choices made:
+
+- **Two health checks:** `/health` asks "is the app running?", and a failure restarts it. `/ready` asks "can it handle requests?", and a failure only stops new requests. A Redis problem therefore does not restart every copy of the API.
+- **Limited permissions:** containers do not run as root, cannot write to their own files, and Kubernetes refuses any that ask for more.
+- **Trade-off:** there is one copy of Redis, so tasks are unavailable while it restarts. A managed database would avoid this.
+
+### GitOps with Argo CD
+
+[Argo CD](k8s/argocd.yaml) compares the cluster with the `main` branch and corrects any difference. The pipeline names each image after its commit, so merging a change also brings its new image. The old version keeps running until the new image is ready.
+
+[`k8s/argocd-test.sh`](k8s/argocd-test.sh) checks that Argo CD installs the API from GitHub, restores a setting changed by hand, and recreates something deleted by hand.
+
+### Try it
+
+Needs Linux or WSL with Docker, kind, kubectl and Helm, and about 4 GB of free memory.
+
+```bash
+bash k8s/up.sh       # Create the cluster and install the API
+bash k8s/test.sh     # Run the checks
+bash k8s/argocd.sh   # Let Argo CD manage it from now on
+kind delete cluster --name task-api
+```
+
+**Not tested:** a cloud cluster, or losing a whole machine. The practice cluster is three containers on one computer.
+
 ## Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Health and running version |
+| GET | `/health` | Whether the API is running, and its version |
+| GET | `/ready` | Whether this copy can handle requests |
 | GET | `/metrics` | Request counts and timings for Prometheus |
 | GET | `/tasks` | List tasks |
 | POST | `/tasks` | Create a task |
@@ -160,4 +220,4 @@ On one new server, SSM never connected, so a deployment could not have reached i
 
 ## Known limitation
 
-Tasks are stored in memory, so they are lost on restart. This keeps the focus on delivery and avoids database costs.
+The AWS version keeps tasks in memory, so they are lost on restart. This avoids database costs. Setting `REDIS_URL` stores them in Redis instead, as the Kubernetes version does.
