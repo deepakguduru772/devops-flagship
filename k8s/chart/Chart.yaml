@@ -1,0 +1,5 @@
+apiVersion: v2
+name: task-api
+description: Task API with shared Redis storage
+type: application
+version: 0.1.0

@@ -1,0 +1,7 @@
+# "restricted" makes Kubernetes refuse containers that run as root or ask for extra powers.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: task-api
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
