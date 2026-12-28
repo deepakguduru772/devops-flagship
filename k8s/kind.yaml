@@ -1,0 +1,7 @@
+# A practice cluster in Docker: one machine that manages the cluster and two that run apps.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

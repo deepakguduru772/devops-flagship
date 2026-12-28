@@ -152,6 +152,26 @@ jobs:
           compression-level: 0
           overwrite: true
 
+  # Creates a throwaway cluster on the runner, installs the API and tests it there.
+  kubernetes:
+    name: Test on Kubernetes
+    needs: test
+    runs-on: ubuntu-24.04 # Includes kind, kubectl and Helm.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the Helm chart
+        run: helm lint --strict k8s/chart
+
+      - name: Create the cluster and install the API
+        run: bash k8s/up.sh
+
+      - name: Test load balancing, recovery, updates and scaling
+        run: bash k8s/test.sh
+
   # Runs only on main, and only while DEPLOY_ENABLED is "true" in the repository's variables.
   # Turn it off when the AWS resources are destroyed.
   deploy:

@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-api
+  labels: {app: task-api}
+spec:
+  # No "replicas" here, because the autoscaler decides it.
+  selector:
+    matchLabels: {app: task-api}
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0 # A new copy must be ready before an old one is stopped.
+  template:
+    metadata:
+      labels: {app: task-api, uses-redis: "true"}
+    spec:
+      automountServiceAccountToken: false # The API never talks to Kubernetes itself.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      # Spread copies over different machines, so losing one does not stop them all.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: task-api}
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          ports:
+            - {name: http, containerPort: 8000}
+          env:
+            - {name: REDIS_URL, value: "redis://redis:6379"}
+            {{- with .Values.version }}
+            - {name: APP_VERSION, value: {{ . | quote }}}
+            {{- end }}
+          # Not ready: stop sending it requests. Not alive: restart it.
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 10
+            timeoutSeconds: 3
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5} # Time for requests to stop arriving before it shuts down.
+          resources:
+            requests: {cpu: 100m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 192Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+# One fixed address that shares requests between all ready copies.
+apiVersion: v1
+kind: Service
+metadata:
+  name: task-api
+spec:
+  selector: {app: task-api}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: task-api
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: task-api}
+  minReplicas: {{ .Values.autoscaling.min }}
+  maxReplicas: {{ .Values.autoscaling.max }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ .Values.autoscaling.cpuPercent }}}
+---
+# Keeps at least one copy running while machines are emptied for maintenance.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: task-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: task-api}

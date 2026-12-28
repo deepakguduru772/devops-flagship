@@ -1,0 +1,19 @@
+image:
+  repository: task-api
+  tag: dev
+
+# Shown on /health. Empty means the version built into the image.
+version: ""
+
+# The number of API copies follows CPU use, between these limits.
+autoscaling:
+  min: 2
+  max: 5
+  cpuPercent: 50
+
+cleanup:
+  schedule: "0 2 * * *" # Every night at 02:00 UTC.
+
+redis:
+  image: redis:8.8.6-alpine@sha256:4b830f6ad71812b89ad3b7763b41db50258020b466deed3be33cfd60b40a0180
+  storage: 1Gi
