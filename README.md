@@ -12,7 +12,7 @@ A small API used to practise the full delivery path: test, package, deploy and m
 - [x] Stage 4: Automatic deployment to EC2
 - [x] Stage 5: Monitoring with Prometheus and Grafana
 - [x] Stage 6: Kubernetes with Helm
-- [ ] Stage 7: GitOps with Argo CD
+- [x] Stage 7: GitOps with Argo CD
 
 ## Run locally (Windows PowerShell)
 
